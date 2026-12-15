@@ -648,24 +648,18 @@ a.go.off{opacity:.45;pointer-events:none}
   <section class="screen" id="acct" hidden>
     <div class="panel">
       <h2>로그인</h2>
-      <p class="sub">닉네임과 비밀번호를 입력하면 어느 기기에서든 기록이 동기화돼요. 처음 쓰는 닉네임이면 새로 만들어지고, 닉네임은 한 사람만 쓸 수 있어요. 다른 곳에서 쓰는 비밀번호는 넣지 마세요.</p>
+      <p class="sub">게임 모음 계정(모든 게임에서 같이 쓰는 계정)으로 로그인하면 어느 기기에서든 기록이 동기화돼요. 처음 쓰는 아이디면 새로 만들어져요. 다른 곳에서 쓰는 비밀번호는 넣지 마세요.</p>
       <div class="ctl"><label for="aNick">아이디</label><input class="text" id="aNick" maxlength="12" autocomplete="username" placeholder="한글·영문·숫자·_ 2~12자"></div>
       <div class="ctl"><label for="aPw">비밀번호</label><input class="text" id="aPw" type="password" maxlength="64" autocomplete="current-password" placeholder="6자 이상"></div>
       <p class="keymsg" id="aMsg"></p>
       <button class="go" id="aGo">로그인 · 동기화</button>
       <button class="ghost" id="aOut" hidden>로그아웃</button>
-      <div class="ctl" id="aManage" hidden><p class="label" style="margin:0">계정 관리</p>
-        <span class="lab">비밀번호 바꾸기</span>
-        <div class="grid2"><input class="text" id="amPwOld" type="password" maxlength="64" placeholder="지금 비밀번호" autocomplete="current-password"><input class="text" id="amPwNew" type="password" maxlength="64" placeholder="새 비밀번호 · 4자 이상" autocomplete="new-password"></div>
-        <button class="small" id="amPwGo">비밀번호 바꾸기</button>
-        <span class="lab">닉네임 바꾸기 · 7일에 한 번, 기록과 코인은 그대로</span>
-        <div class="grid2"><input class="text" id="amNick" maxlength="12" placeholder="새 닉네임" autocomplete="off"><input class="text" id="amNickPw" type="password" maxlength="64" placeholder="비밀번호 확인" autocomplete="current-password"></div>
-        <button class="small" id="amNickGo">닉네임 바꾸기</button>
-        <div class="ctl" id="amDelBox"><span class="lab">계정 삭제 · 서버의 기록·코인·아이템·레벨이 모두 지워지고 되돌릴 수 없어요</span>
-          <div class="grid2"><input class="text" id="amDelPw" type="password" maxlength="64" placeholder="비밀번호" autocomplete="current-password"><input class="text" id="amDelConfirm" maxlength="4" placeholder="'삭제'라고 쓰기" autocomplete="off"></div>
-          <button class="small danger" id="amDelGo">계정 삭제</button></div>
+      <div class="ctl" id="aManage" hidden><p class="label" style="margin:0">예전 코드비트 계정 옮기기</p>
+        <span class="lab">이제 계정은 게임 모음 계정 하나만 써요. 예전에 코드비트에서 따로 만든 계정이 있다면, 그 닉네임과 비밀번호를 넣어 기록·코인·아이템·레벨을 지금 계정으로 옮기세요. 옮긴 뒤 예전 계정은 지워져요. <b>2027년 1월 15일</b>까지 옮기지 않은 예전 계정은 자동으로 삭제돼요.</span>
+        <div class="grid2"><input class="text" id="amOldNick" maxlength="12" placeholder="예전 닉네임" autocomplete="off"><input class="text" id="amOldPw" type="password" maxlength="64" placeholder="예전 비밀번호" autocomplete="off"></div>
+        <button class="small" id="amImportGo">기록 옮기기</button>
         <p class="keymsg" id="amMsg" style="margin:0"></p>
-        <p class="hint" style="text-align:left;margin:0">비밀번호를 잊었다면 관리자에게 초기화를 부탁하세요.</p></div>
+        <p class="hint" style="text-align:left;margin:0">예전 비밀번호를 잊었다면 관리자에게 초기화를 부탁하세요.</p></div>
       <button class="ghost" id="aBack">돌아가기</button>
     </div>
   </section>
@@ -4315,17 +4309,18 @@ const ERRA={bad_login:'비밀번호가 맞지 않아요.',bad_pass:'새 비밀�
 const eA=e=>ERRA[e&&e.code]||errText(e);
 
 /* ---------- account management ---------- */
-function syncManage(){const b=$('#aManage');if(b)b.hidden=!acct||!!acct.hub;const d=$('#amDelBox');if(d)d.hidden=!!(acct&&acct.admin)}
-$('#amPwGo').onclick=async()=>{const m=$('#amMsg');
-  try{await API.call('bb_change_password',{p_token:acct.token,p_old:$('#amPwOld').value,p_new:$('#amPwNew').value});$('#amPwOld').value='';$('#amPwNew').value='';m.textContent='비밀번호를 바꿨어요. 다른 기기에서는 다시 로그인해야 해요.'}
-  catch(e){m.textContent=eA(e);authFail(e)}};
-$('#amNickGo').onclick=async()=>{const m=$('#amMsg');
-  try{const r=await API.call('bb_change_nick',{p_token:acct.token,p_nick:$('#amNick').value.trim(),p_pass:$('#amNickPw').value});setAcct({...acct,nick:r.nick});$('#aNick').value=r.nick;$('#amNick').value='';$('#amNickPw').value='';m.textContent=`닉네임을 '${r.nick}'(으)로 바꿨어요. 기록과 코인은 그대로예요.`}
-  catch(e){m.textContent=eA(e);authFail(e)}};
-$('#amDelGo').onclick=async()=>{const m=$('#amMsg');
-  if($('#amDelConfirm').value.trim()!=='삭제'){m.textContent="확인 칸에 '삭제'라고 써 주세요.";return}
-  try{await API.call('bb_delete_account',{p_token:acct.token,p_pass:$('#amDelPw').value});setAcct(null);$('#aOut').hidden=true;$('#aNick').value='';m.textContent='계정을 지웠어요. 서버의 기록·코인·레벨이 모두 사라졌어요. 이 기기의 기록은 남아 있어요.';syncManage()}
-  catch(e){m.textContent=eA(e);authFail(e)}};
+function syncManage(){const b=$('#aManage');if(b)b.hidden=!acct||!acct.hub||Date.now()>=Date.parse('2027-01-15T00:00:00+09:00')}
+// 예전 자체 계정 → 게임 모음 계정으로 기록 옮기기 (옮긴 뒤 예전 계정은 서버에서 지워짐)
+$('#amImportGo').onclick=async()=>{const m=$('#amMsg'),n=$('#amOldNick').value.trim(),p=$('#amOldPw').value;
+  if(!n||!p){m.textContent='예전 닉네임과 비밀번호를 넣어 주세요.';return}
+  if(!confirm(`예전 계정 '${n}'의 기록을 지금 계정으로 옮기고, 예전 계정은 지울까요?`))return;
+  $('#amImportGo').disabled=true;m.textContent='옮기는 중…';
+  try{const r=await Hub.importCodeBeat(n,p);
+    if(!r||!r.ok){m.textContent=r&&r.error==='already'?'이미 게임 모음 계정에 연결된 계정이에요.':'예전 닉네임이나 비밀번호가 맞지 않아요.';return}
+    $('#amOldNick').value='';$('#amOldPw').value='';
+    await hubConnect();m.textContent='기록을 옮겼어요! 예전 계정은 지워졌어요. 화면을 새로 불러올게요.';setTimeout(()=>location.reload(),1500)}
+  catch(e){m.textContent=(e&&e.message)||'옮기지 못했어요.'}
+  finally{$('#amImportGo').disabled=false}};
 $('#adPwReset').onclick=async()=>{const m=$('#adMsg');
   try{await API.call('bb_admin_reset_password',{p_token:acct.token,p_nick:$('#adPwNick').value.trim(),p_new:$('#adPwNew').value});m.textContent=`${$('#adPwNick').value.trim()}의 비밀번호를 바꿨어요. 새 비밀번호를 그 사람에게 알려 주세요.`;$('#adPwNew').value=''}
   catch(e){m.textContent=eA(e)}};

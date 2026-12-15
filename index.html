@@ -648,8 +648,8 @@ a.go.off{opacity:.45;pointer-events:none}
     <div class="panel">
       <h2>로그인</h2>
       <p class="sub">닉네임과 비밀번호를 입력하면 어느 기기에서든 기록이 동기화돼요. 처음 쓰는 닉네임이면 새로 만들어지고, 닉네임은 한 사람만 쓸 수 있어요. 다른 곳에서 쓰는 비밀번호는 넣지 마세요.</p>
-      <div class="ctl"><label for="aNick">닉네임</label><input class="text" id="aNick" maxlength="12" autocomplete="username" placeholder="한글·영문·숫자 2~12자"></div>
-      <div class="ctl"><label for="aPw">비밀번호</label><input class="text" id="aPw" type="password" maxlength="64" autocomplete="current-password" placeholder="4자 이상"></div>
+      <div class="ctl"><label for="aNick">아이디</label><input class="text" id="aNick" maxlength="12" autocomplete="username" placeholder="한글·영문·숫자·_ 2~12자"></div>
+      <div class="ctl"><label for="aPw">비밀번호</label><input class="text" id="aPw" type="password" maxlength="64" autocomplete="current-password" placeholder="6자 이상"></div>
       <p class="keymsg" id="aMsg"></p>
       <button class="go" id="aGo">로그인 · 동기화</button>
       <button class="ghost" id="aOut" hidden>로그아웃</button>
@@ -884,6 +884,7 @@ window.addEventListener('error',function(e){if(!e.message)return;rep(e.message,(
 window.addEventListener('unhandledrejection',function(e){var r=e.reason;if(r&&r.code)return;rep('promise: '+(r&&r.message||r),'',r&&r.stack)});
 window.cbReport=rep;})();
 </script>
+<script src="https://2550563-jung.github.io/game/hub.js"></script>
 <script>
 (()=>{
 const $=s=>document.querySelector(s);
@@ -1647,7 +1648,7 @@ $('#loadCancel').onclick=()=>{loadToken++;goBack()};
 /* ---------- account: nickname + password = sync ---------- */
 const NICK_RE=/^[0-9A-Za-z가-힣_.-]{2,12}$/;
 let acct=LS.get('cb-acct',null);
-if(!acct||typeof acct.token!=='string'||!/^[0-9a-f]{64}$/.test(acct.token)||typeof acct.nick!=='string')acct=null;
+if(!acct||(window.Hub&&(!acct.hub||!Hub.user()||Hub.user().id!==acct.hub))||typeof acct.token!=='string'||!/^[0-9a-f]{64}$/.test(acct.token)||typeof acct.nick!=='string')acct=null;
 function setAcct(a){acct=a;LS.set('cb-acct',a);renderAcct();if(typeof syncManage==='function')syncManage()}
 function authFail(e){if(e&&(e.code==='bad_session'||e.code==='banned'))setAcct(null)}
 function renderAcct(){
@@ -1678,31 +1679,37 @@ async function syncScores(){
   }
   return{down,up};
 }
+// 통합 계정의 로그인 정보로 코드비트 로그인을 받는다.
+async function hubConnect(){
+  const r=await Hub.codeBeat();
+  setAcct({token:r.token,nick:r.nick,admin:!!r.admin,mod:!!r.mod,hub:Hub.user().id});
+  return r;
+}
 async function doLogin(){
   const n=$('#aNick').value.trim(),pw=$('#aPw').value,m=$('#aMsg');
-  if(!NICK_RE.test(n)){m.textContent=ERR.bad_nick;return}
-  if(pw.length<4||pw.length>64){m.textContent=ERR.bad_pass;return}
+  if(!window.Hub){m.textContent=ERR.network;return}
   $('#aGo').disabled=true;
   try{
-    let r;
-    if(signupPending&&signupPending.n===n&&signupPending.pw===pw){m.textContent='만드는 중…';r=await API.call('bb_signup',{p_nick:n,p_pass:pw})}
-    else{
+    if(signupPending&&signupPending.n===n&&signupPending.pw===pw){
+      m.textContent='만드는 중…';
+      try{await Hub.signup(n,pw)}
+      catch(e){if(e.code!=='taken')throw e;signupPending=null;$('#aGo').textContent='로그인 · 동기화';m.textContent='이미 있는 아이디예요. 비밀번호가 맞지 않아요.';return}
+    }else{
       signupPending=null;m.textContent='확인하는 중…';
-      try{r=await API.call('bb_login',{p_nick:n,p_pass:pw})}
+      try{await Hub.login(n,pw)}
       catch(e){
-        if(e.code!=='bad_login')throw e;
-        const free=await API.call('bb_nick_free',{p_nick:n});
-        if(free){signupPending={n,pw};m.textContent=`'${n}'은(는) 아무도 쓰지 않는 닉네임이에요. 이 비밀번호로 새로 만들려면 한 번 더 누르세요.`;$('#aGo').textContent='새로 만들기';return}
-        m.textContent='이미 있는 닉네임이에요. 비밀번호가 맞지 않아요.';return;
+        if(e.code!=='wrong')throw e;
+        signupPending={n,pw};m.textContent='아이디나 비밀번호가 맞지 않아요. 처음이라면 한 번 더 눌러 가입하세요.';$('#aGo').textContent='새로 만들기';return;
       }
     }
-    setAcct({token:r.token,nick:r.nick,admin:!!r.admin,mod:!!r.mod});signupPending=null;$('#aPw').value='';$('#aGo').textContent='로그인 · 동기화';
+    const r=await hubConnect();
+    signupPending=null;$('#aPw').value='';$('#aGo').textContent='로그인 · 동기화';
     m.textContent='기록을 동기화하는 중…';
     const got=await syncScores();
     m.textContent=`'${r.nick}'(으)로 로그인했어요.`+(got.down||got.up?` 기록 ${got.down}개를 받아오고 ${got.up}개를 올렸어요.`:' 기록이 이미 맞춰져 있어요.');
     $('#aOut').hidden=false;loadWallet();seasonChecked=false;onLogin();
     if(afterLogin){const f=afterLogin;afterLogin=null;setTimeout(f,800)}
-  }catch(e){m.textContent=errText(e);authFail(e)}
+  }catch(e){m.textContent=e&&e.code&&ERR[e.code]?errText(e):(e&&e.message)||errText(e);authFail(e)}
   finally{$('#aGo').disabled=false}
 }
 $('#acctBtn').onclick=()=>openAcct();
@@ -1710,7 +1717,7 @@ $('#aGo').onclick=doLogin;
 $('#aPw').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 $('#aNick').addEventListener('input',()=>{if(signupPending){signupPending=null;$('#aGo').textContent='로그인 · 동기화'}});
 $('#aBack').onclick=()=>{const f=afterLogin;afterLogin=null;f&&acct?f():toMenu()};
-$('#aOut').onclick=()=>{const t=acct&&acct.token;setAcct(null);$('#aOut').hidden=true;$('#aNick').value='';$('#aMsg').textContent='로그아웃했어요. 이 기기의 기록은 그대로 남아 있어요.';if(t)API.call('bb_logout',{p_token:t}).catch(()=>{})};
+$('#aOut').onclick=()=>{const t=acct&&acct.token;setAcct(null);$('#aOut').hidden=true;$('#aNick').value='';$('#aMsg').textContent='로그아웃했어요. 이 기기의 기록은 그대로 남아 있어요.';if(t)API.call('bb_logout',{p_token:t}).catch(()=>{});if(window.Hub)Hub.logout()};
 
 /* ---------- results → server ---------- */
 async function submitResult(key,sc,acc,combo){
@@ -2706,6 +2713,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdat
 setInterval(()=>{if(updInfo&&$('#updBar').hidden&&!BUSY_STATES.includes(state))$('#updBar').hidden=false;if(BUSY_STATES.includes(state))$('#updBar').hidden=true},1000);
 
 /* ---------- startup: refresh the saved login ---------- */
+if(!acct&&window.Hub&&Hub.user())hubConnect().then(()=>{loadWallet();return syncScores()}).catch(()=>{});
 if(acct)API.call('bb_me',{p_token:acct.token}).then(r=>{if(r&&r.nick&&(r.nick!==acct.nick||!!r.admin!==!!acct.admin||!!r.mod!==!!acct.mod))setAcct({...acct,nick:r.nick,admin:!!r.admin,mod:!!r.mod});loadWallet();return syncScores()}).catch(authFail);
 
 /* ====================================================================
@@ -4306,7 +4314,7 @@ const ERRA={bad_login:'비밀번호가 맞지 않아요.',bad_pass:'새 비밀�
 const eA=e=>ERRA[e&&e.code]||errText(e);
 
 /* ---------- account management ---------- */
-function syncManage(){const b=$('#aManage');if(b)b.hidden=!acct;const d=$('#amDelBox');if(d)d.hidden=!!(acct&&acct.admin)}
+function syncManage(){const b=$('#aManage');if(b)b.hidden=!acct||!!acct.hub;const d=$('#amDelBox');if(d)d.hidden=!!(acct&&acct.admin)}
 $('#amPwGo').onclick=async()=>{const m=$('#amMsg');
   try{await API.call('bb_change_password',{p_token:acct.token,p_old:$('#amPwOld').value,p_new:$('#amPwNew').value});$('#amPwOld').value='';$('#amPwNew').value='';m.textContent='비밀번호를 바꿨어요. 다른 기기에서는 다시 로그인해야 해요.'}
   catch(e){m.textContent=eA(e);authFail(e)}};
